@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ガイド付き仮眠 ヒプナゴジア脳波ステージ タイマー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @keyframes pulse-slow { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+  .pulse-slow { animation: pulse-slow 3s ease-in-out infinite; }
+  .float { animation: float 4s ease-in-out infinite; }
+  .brainwave-bar { transition: height 0.5s ease; }
+</style>
+</head>
+<body class="bg-gray-950 text-white min-h-screen flex flex-col items-center justify-start p-4">
+
+<h1 class="text-xl font-bold mt-6 mb-1 text-center text-indigo-300">ガイド付き仮眠タイマー</h1>
+<p class="text-xs text-gray-400 mb-6 text-center">ヒプナゴジア（入眠状態）脳波ステージ案内</p>
+
+<!-- Duration selector -->
+<div class="bg-gray-900 rounded-2xl p-5 w-full max-w-sm mb-4">
+  <p class="text-sm text-gray-400 mb-3 text-center">仮眠時間を選択</p>
+  <div class="grid grid-cols-4 gap-2" role="group" aria-label="仮眠時間選択">
+    <button onclick="selectDuration(10)" id="btn-10" class="duration-btn bg-indigo-700 hover:bg-indigo-600 text-white font-bold py-3 rounded-xl text-sm" aria-pressed="false">10分</button>
+    <button onclick="selectDuration(20)" id="btn-20" class="duration-btn bg-gray-700 hover:bg-indigo-600 text-white font-bold py-3 rounded-xl text-sm" aria-pressed="false">20分</button>
+    <button onclick="selectDuration(26)" id="btn-26" class="duration-btn bg-gray-700 hover:bg-indigo-600 text-white font-bold py-3 rounded-xl text-sm" aria-pressed="false">26分</button>
+    <button onclick="selectDuration(30)" id="btn-30" class="duration-btn bg-gray-700 hover:bg-indigo-600 text-white font-bold py-3 rounded-xl text-sm" aria-pressed="false">30分</button>
+  </div>
+  <p id="cup-nap-hint" class="text-xs text-yellow-400 mt-2 text-center hidden">☕ カップナップ法: コーヒーを飲んでから20分で自然覚醒！</p>
+</div>
+
+<!-- Big countdown -->
+<div class="bg-gray-900 rounded-2xl p-6 w-full max-w-sm mb-4 text-center">
+  <div id="countdown" class="text-7xl font-mono font-bold text-indigo-300 tracking-widest" aria-live="polite" aria-label="残り時間">10:00</div>
+  <div id="phase-name" class="text-lg font-semibold mt-3 text-yellow-300">覚醒状態</div>
+  <div id="phase-desc" class="text-xs text-gray-400 mt-1">α波が現れ始めます。目を閉じてリラックスしてください。</div>
+
+  <!-- Brainwave visualizer -->
+  <div class="flex items-end justify-center gap-1 mt-4 h-12" aria-hidden="true">
+    <div id="bw-delta" class="brainwave-bar w-6 bg-purple-600 rounded-t" style="height:8px"></div>
+    <div id="bw-theta" class="brainwave-bar w-6 bg-blue-500 rounded-t" style="height:8px"></div>
+    <div id="bw-alpha" class="brainwave-bar w-6 bg-green-500 rounded-t" style="height:32px"></div>
+    <div id="bw-beta"  class="brainwave-bar w-6 bg-yellow-400 rounded-t" style="height:40px"></div>
+  </div>
+  <div class="flex justify-center gap-1 mt-1 text-xs text-gray-500" aria-hidden="true">
+    <span class="w-6 text-center">δ</span>
+    <span class="w-6 text-center">θ</span>
+    <span class="w-6 text-center">α</span>
+    <span class="w-6 text-center">β</span>
+  </div>
+</div>
+
+<!-- Phase indicator -->
+<div class="bg-gray-900 rounded-2xl p-4 w-full max-w-sm mb-4">
+  <p class="text-xs text-gray-500 mb-3">フェーズ進行</p>
+  <div id="phase-list" class="space-y-2"></div>
+</div>
+
+<!-- Controls -->
+<div class="flex gap-3 w-full max-w-sm mb-4">
+  <button id="main-btn" onclick="toggleTimer()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-4 rounded-2xl text-lg" aria-label="タイマー開始">▶ 開始</button>
+  <button onclick="resetTimer()" class="bg-gray-700 hover:bg-gray-600 text-white font-bold py-4 px-5 rounded-2xl" aria-label="リセット">↺</button>
+</div>
+
+<!-- Explanation -->
+<div class="bg-gray-900 rounded-2xl p-4 w-full max-w-sm mb-6 text-xs text-gray-400 leading-relaxed">
+  <p class="font-semibold text-gray-300 mb-1">📖 ネイサン・クレイトマンのカップナップ法</p>
+  <p>コーヒーを飲んですぐ20〜26分の仮眠を取ると、カフェインが効き始める頃にちょうど目が覚める。入眠時のヒプナゴジア状態（α波→θ波）で記憶固定と創造性が高まり、カフェインとの相乗効果で覚醒後のパフォーマンスが最大化される。</p>
+</div>
+
+<script>
+const PHASES = {
+  10: [
+    { name: '覚醒状態',    desc: '目を閉じてリラックス。α波が現れ始めます。',     ratio: 0.15, wave: [8,8,32,40]  },
+    { name: 'α波フェーズ', desc: 'リラックスが深まります。α波が優勢になっています。',ratio: 0.25, wave: [8,12,44,20] },
+    { name: 'θ波入眠',    desc: '入眠状態（ヒプナゴジア）。θ波が増加。',          ratio: 0.35, wave: [10,42,20,8]  },
+    { name: '浅い睡眠',   desc: 'N1/N2ステージ。θ波優勢・体が休んでいます。',     ratio: 0.15, wave: [14,44,8,4]   },
+    { name: '起床準備',   desc: 'もうすぐ終了。ゆっくり意識を戻しましょう。',       ratio: 0.10, wave: [8,20,36,36]  },
+  ],
+  20: [
+    { name: '覚醒状態',    desc: '目を閉じてリラックス。α波が現れ始めます。',     ratio: 0.10, wave: [8,8,32,40]  },
+    { name: 'α波フェーズ', desc: 'リラックスが深まります。α波が優勢になっています。',ratio: 0.15, wave: [8,12,44,20] },
+    { name: 'θ波入眠',    desc: '入眠状態（ヒプナゴジア）。θ波が増加。',          ratio: 0.40, wave: [10,42,20,8]  },
+    { name: '浅い睡眠',   desc: 'N1/N2ステージ。θ波優勢・体が休んでいます。',     ratio: 0.25, wave: [14,44,8,4]   },
+    { name: '起床準備',   desc: 'もうすぐ終了。ゆっくり意識を戻しましょう。',       ratio: 0.10, wave: [8,20,36,36]  },
+  ],
+  26: [
+    { name: '覚醒状態',    desc: '目を閉じてリラックス。α波が現れ始めます。',     ratio: 0.08, wave: [8,8,32,40]  },
+    { name: 'α波フェーズ', desc: 'リラックスが深まります。α波が優勢になっています。',ratio: 0.12, wave: [8,12,44,20] },
+    { name: 'θ波入眠',    desc: '入眠状態（ヒプナゴジア）。θ波が増加。',          ratio: 0.45, wave: [10,42,20,8]  },
+    { name: '浅い睡眠',   desc: 'N1/N2ステージ。θ波優勢・体が休んでいます。',     ratio: 0.25, wave: [14,44,8,4]   },
+    { name: '起床準備',   desc: 'もうすぐ終了。ゆっくり意識を戻しましょう。',       ratio: 0.10, wave: [8,20,36,36]  },
+  ],
+  30: [
+    { name: '覚醒状態',    desc: '目を閉じてリラックス。α波が現れ始めます。',     ratio: 0.07, wave: [8,8,32,40]  },
+    { name: 'α波フェーズ', desc: 'リラックスが深まります。α波が優勢になっています。',ratio: 0.10, wave: [8,12,44,20] },
+    { name: 'θ波入眠',    desc: '入眠状態（ヒプナゴジア）。θ波が増加。',          ratio: 0.40, wave: [10,42,20,8]  },
+    { name: '浅い睡眠',   desc: 'N1/N2ステージ。θ波優勢・体が休んでいます。',     ratio: 0.30, wave: [14,44,8,4]   },
+    { name: '起床準備',   desc: 'もうすぐ終了。ゆっくり意識を戻しましょう。',       ratio: 0.13, wave: [8,20,36,36]  },
+  ],
+};
+
+let selectedDuration = 10;
+let totalSeconds = 600;
+let remainingSeconds = 600;
+let running = false;
+let interval = null;
+let audioCtx = null;
+
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playTone(freq, duration, type='sine') {
+  try {
+    const ctx = getAudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    gain.gain.setValueAtTime(0.3, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + duration);
+  } catch(e) {}
+}
+
+function selectDuration(min) {
+  selectedDuration = min;
+  totalSeconds = min * 60;
+  remainingSeconds = totalSeconds;
+  document.querySelectorAll('.duration-btn').forEach(b => b.classList.replace('bg-indigo-700','bg-gray-700'));
+  const btn = document.getElementById('btn-'+min);
+  btn.classList.replace('bg-gray-700','bg-indigo-700');
+  document.getElementById('cup-nap-hint').classList.toggle('hidden', min !== 20 && min !== 26);
+  updateDisplay();
+  buildPhaseList();
+}
+
+function getCurrentPhaseIndex() {
+  const phases = PHASES[selectedDuration];
+  const elapsed = totalSeconds - remainingSeconds;
+  let acc = 0;
+  for (let i = 0; i < phases.length; i++) {
+    acc += phases[i].ratio * totalSeconds;
+    if (elapsed < acc) return i;
+  }
+  return phases.length - 1;
+}
+
+function updateDisplay() {
+  const m = Math.floor(remainingSeconds / 60);
+  const s = remainingSeconds % 60;
+  document.getElementById('countdown').textContent = String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+  const pi = getCurrentPhaseIndex();
+  const phase = PHASES[selectedDuration][pi];
+  document.getElementById('phase-name').textContent = phase.name;
+  document.getElementById('phase-desc').textContent = phase.desc;
+  ['delta','theta','alpha','beta'].forEach((name,i) => {
+    document.getElementById('bw-'+name).style.height = phase.wave[i]+'px';
+  });
+  buildPhaseList();
+}
+
+function buildPhaseList() {
+  const phases = PHASES[selectedDuration];
+  const pi = getCurrentPhaseIndex();
+  const container = document.getElementById('phase-list');
+  container.innerHTML = '';
+  phases.forEach((p, i) => {
+    const div = document.createElement('div');
+    div.className = 'flex items-center gap-2 text-sm';
+    const dot = document.createElement('div');
+    dot.className = 'w-3 h-3 rounded-full flex-shrink-0';
+    if (i < pi) dot.className += ' bg-indigo-400';
+    else if (i === pi) dot.className += ' bg-yellow-400 pulse-slow';
+    else dot.className += ' bg-gray-700';
+    const label = document.createElement('span');
+    label.textContent = p.name;
+    label.className = i === pi ? 'text-yellow-300 font-semibold' : i < pi ? 'text-gray-500 line-through' : 'text-gray-500';
+    div.appendChild(dot);
+    div.appendChild(label);
+    container.appendChild(div);
+  });
+}
+
+function toggleTimer() {
+  if (running) {
+    clearInterval(interval);
+    running = false;
+    document.getElementById('main-btn').textContent = '▶ 再開';
+    document.getElementById('main-btn').setAttribute('aria-label','タイマー再開');
+  } else {
+    if (remainingSeconds <= 0) resetTimer();
+    running = true;
+    document.getElementById('main-btn').textContent = '⏸ 一時停止';
+    document.getElementById('main-btn').setAttribute('aria-label','タイマー一時停止');
+    const prevPhase = getCurrentPhaseIndex();
+    playTone(528, 1.5);
+    interval = setInterval(() => {
+      remainingSeconds--;
+      const newPhase = getCurrentPhaseIndex();
+      if (newPhase !== prevPhase) {
+        // phase change tones
+        if (newPhase === 1) playTone(432, 1.0);
+        else if (newPhase === 2) playTone(396, 1.5);
+        else if (newPhase === 3) playTone(360, 1.5);
+        else if (newPhase === 4) playTone(528, 0.5);
+      }
+      updateDisplay();
+      if (remainingSeconds <= 0) {
+        clearInterval(interval);
+        running = false;
+        document.getElementById('main-btn').textContent = '▶ 開始';
+        document.getElementById('main-btn').setAttribute('aria-label','タイマー開始');
+        playTone(880, 0.3); setTimeout(()=>playTone(880,0.3),400); setTimeout(()=>playTone(1100,0.6),800);
+        document.getElementById('phase-name').textContent = '起床！';
+        document.getElementById('phase-desc').textContent = 'おはようございます！スッキリ目覚めましょう。';
+      }
+    }, 1000);
+  }
+}
+
+function resetTimer() {
+  clearInterval(interval);
+  running = false;
+  remainingSeconds = totalSeconds;
+  document.getElementById('main-btn').textContent = '▶ 開始';
+  document.getElementById('main-btn').setAttribute('aria-label','タイマー開始');
+  updateDisplay();
+}
+
+// init
+selectDuration(10);
+</script>
+</body>
+</html>
